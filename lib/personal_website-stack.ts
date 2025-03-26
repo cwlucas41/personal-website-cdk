@@ -324,6 +324,7 @@ export class PersonalWebsiteStack extends Stack {
       domainNames: [websiteDomain],
       certificate: certificate,
       logBucket: accessLogBucket,
+      logFilePrefix: `${websiteDomain}-logs/`,
       publishAdditionalMetrics: cloudFrontAdditionalMetrics,
 
       defaultBehavior: {
@@ -402,6 +403,7 @@ export class PersonalWebsiteStack extends Stack {
       domainNames: [domainName, ...alternateNames],
       certificate: certificate,
       logBucket: accessLogBucket,
+      logFilePrefix: `${domainName}-logs/`,
 
       defaultBehavior: {
         origin: new origins.S3StaticWebsiteOrigin(redirectBucket),
