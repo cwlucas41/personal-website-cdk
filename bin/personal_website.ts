@@ -1,14 +1,25 @@
 #!/usr/bin/env node
 import { App, Duration } from 'aws-cdk-lib';
 import { PersonalWebsiteStack } from '../lib/personal_website-stack';
+import { InfraStack } from '../lib/infra-stack';
 
 const app = new App();
+
+const alarmEmail = 'alarm@chriswlucas.com'
+
+const infraStack = new InfraStack(app, 'InfraStack', {
+  env: {
+    region: 'us-east-1',
+  },
+  alarmEmail,
+})
 
 new PersonalWebsiteStack(app, 'PersonalWebsiteStack', {
   env: {
     region: 'us-east-1',
   },
-  alarmEmail: 'alarm@chriswlucas.com',
+  alarmActions: infraStack.alarmActions,
+  accessLogBucket: infraStack.accessLogBucket,
   postmasterEmail: 'postmaster@chriswlucas.com',
   apexDomain: 'chriswlucas.com',
   homeSubdomain: 'home',

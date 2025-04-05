@@ -1,23 +1,24 @@
+import { Duration, RemovalPolicy, Stack, StackProps } from 'aws-cdk-lib';
 import { Construct } from 'constructs';
-import { Stack, StackProps, Duration } from 'aws-cdk-lib';
 
-import * as s3 from 'aws-cdk-lib/aws-s3';
-import * as ses from 'aws-cdk-lib/aws-ses';
-import * as route53 from 'aws-cdk-lib/aws-route53';
-import * as route53_targets from 'aws-cdk-lib/aws-route53-targets';
+import * as acm from 'aws-cdk-lib/aws-certificatemanager';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
-import * as acm from 'aws-cdk-lib/aws-certificatemanager';
 import * as cloudwatch from 'aws-cdk-lib/aws-cloudwatch';
 import * as cw_actions from 'aws-cdk-lib/aws-cloudwatch-actions';
+import * as iam from 'aws-cdk-lib/aws-iam';
+import * as kms from 'aws-cdk-lib/aws-kms';
+import * as route53 from 'aws-cdk-lib/aws-route53';
+import * as route53_targets from 'aws-cdk-lib/aws-route53-targets';
+import * as s3 from 'aws-cdk-lib/aws-s3';
+import * as secretsmanager from 'aws-cdk-lib/aws-secretsmanager';
+import * as ses from 'aws-cdk-lib/aws-ses';
 import * as sns from 'aws-cdk-lib/aws-sns';
 import * as subscriptions from 'aws-cdk-lib/aws-sns-subscriptions';
-import * as iam from 'aws-cdk-lib/aws-iam';
-import * as secretsmanager from 'aws-cdk-lib/aws-secretsmanager';
 import * as sqs from 'aws-cdk-lib/aws-sqs';
-import * as kms from 'aws-cdk-lib/aws-kms';
 import * as cr from 'aws-cdk-lib/custom-resources';
 import { AddressRecords } from '../constructs/AddressRecords';
+import { domainJoin, withoutPeriods } from './helpers';
 
 export interface DomainRecords {
   readonly MxRecords?: Omit<route53.MxRecordProps, 'zone'>[]
@@ -26,17 +27,14 @@ export interface DomainRecords {
 }
 
 export interface PersonalWebsiteStackProps extends StackProps {
-  readonly alarmEmail: string,
+  readonly alarmActions: cloudwatch.IAlarmAction[],
   readonly postmasterEmail: string,
   readonly apexDomain: string,
   readonly homeSubdomain: string,
   readonly websiteSubdomain: string,
   readonly betaWebsiteSubdomain: string,
   readonly records: DomainRecords,
-}
-
-function domainJoin(parts: (string | undefined)[]) {
-  return parts.filter(n => n).join('.')
+  readonly accessLogBucket: s3.IBucket,
 }
 
 const commonCloudFrontProps: Partial<cloudfront.DistributionProps> = {
@@ -47,27 +45,11 @@ const commonCloudFrontProps: Partial<cloudfront.DistributionProps> = {
 
 export class PersonalWebsiteStack extends Stack {
 
-  alarmActions: cloudwatch.IAlarmAction[]
+  private alarmActions: cloudwatch.IAlarmAction[]
 
   constructor(scope: Construct, id: string, props: PersonalWebsiteStackProps) {
     super(scope, id, props);
-
-    // Logging bucket retains only for limited number of days
-    const accessLogBucket = new s3.Bucket(this, `access-logs-bucket`, {
-      bucketName: `${id.toLowerCase()}-access-logs`,
-      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
-      encryption: s3.BucketEncryption.S3_MANAGED,
-      lifecycleRules: [{ expiration: Duration.days(30) }],
-    })
-
-    // Alarm email mechanism
-    const alarmTopic = new sns.Topic(this, 'AlarmTopic', {
-      displayName: 'Personal Website Alarms'
-    });
-
-    alarmTopic.addSubscription(new subscriptions.EmailSubscription(props.alarmEmail));
-
-    this.alarmActions = [new cw_actions.SnsAction(alarmTopic)]
+    this.alarmActions = props.alarmActions
 
     // SES account level constructs
     new ses.VdmAttributes(this, 'ses-vdm', {
@@ -78,6 +60,7 @@ export class PersonalWebsiteStack extends Stack {
 
     // DNSSEC
     const dnssecKey = new kms.Key(this, `${props.apexDomain}-dnssec-key`, {
+      alias: `${withoutPeriods(props.apexDomain)}-dnssec-key`,
       keySpec: kms.KeySpec.ECC_NIST_P256,
       keyUsage: kms.KeyUsage.SIGN_VERIFY,
     });
@@ -116,15 +99,15 @@ export class PersonalWebsiteStack extends Stack {
     this.createCertExpiryAlarm(certificate, websiteDomain)
 
     // Prod website hosting
-    this.createWebHostingInfra(zone, certificate, websiteDomain, accessLogBucket)
+    this.createWebHostingInfra(zone, certificate, websiteDomain, props.accessLogBucket)
 
     // Redirects to prod website
     redirectToWebsiteDomains.forEach(redirectDomain =>
-      this.createDomainRedirectInfra(zone, certificate, redirectDomain, websiteDomain, accessLogBucket)
+      this.createDomainRedirectInfra(zone, certificate, redirectDomain, websiteDomain, props.accessLogBucket)
     )
 
     // Beta website hosting
-    this.createWebHostingInfra(zone, certificate, betaWebsiteDomain, accessLogBucket, false)
+    this.createWebHostingInfra(zone, certificate, betaWebsiteDomain, props.accessLogBucket, false)
 
     // Home subdomain zone
     const homeZone = this.createHostedZone({
@@ -217,11 +200,10 @@ export class PersonalWebsiteStack extends Stack {
     dmarcPolicy: string,
     mailFromSubdomain: string = 'mail'
   ) {
-    const zoneNameWithoutPeriods = zone.zoneName.replace(new RegExp(/\./g), '')
 
     const defaultConfigurationSet = new ses.ConfigurationSet(this, `${zone.zoneName}-default-configuration-set`, {
       // The name can contain up to 64 alphanumeric characters, including letters, numbers, hyphens (-) and underscores (_) only.
-      configurationSetName: `${zoneNameWithoutPeriods}-default-configuration-set`,
+      configurationSetName: `${withoutPeriods(zone.zoneName)}-default-configuration-set`,
     })
 
     new ses.EmailIdentity(this, `Email-${zone.zoneName}`, {
@@ -238,29 +220,29 @@ export class PersonalWebsiteStack extends Stack {
 
     // No templates used currently so no RENDERING_FAILURE destination
     this.createSesSqsDestination({
-      name: zoneNameWithoutPeriods,
+      name: withoutPeriods(zone.zoneName),
       configurationSet: defaultConfigurationSet,
       event: ses.EmailSendingEvent.REJECT,
     })
     this.createSesSqsDestination({
-      name: zoneNameWithoutPeriods,
+      name: withoutPeriods(zone.zoneName),
       configurationSet: defaultConfigurationSet,
       event: ses.EmailSendingEvent.BOUNCE,
     })
     this.createSesSqsDestination({
-      name: zoneNameWithoutPeriods,
+      name: withoutPeriods(zone.zoneName),
       configurationSet: defaultConfigurationSet,
       event: ses.EmailSendingEvent.COMPLAINT,
     })
     this.createSesSqsDestination({
-      name: zoneNameWithoutPeriods,
+      name: withoutPeriods(zone.zoneName),
       configurationSet: defaultConfigurationSet,
       event: ses.EmailSendingEvent.DELIVERY_DELAY,
       alarm: false
     })
 
     const archiveKey = new kms.Key(this, `${zone.zoneName}-mail-archive-key`, {
-      alias: `${zoneNameWithoutPeriods}-mail-archive-key`,
+      alias: `${withoutPeriods(zone.zoneName)}-mail-archive-key`,
       description: `key for the ${zone.zoneName} email archive`,
     })
 
@@ -275,7 +257,7 @@ export class PersonalWebsiteStack extends Stack {
     }))
 
     const archive = new ses.CfnMailManagerArchive(this, `${zone.zoneName}-mail-archive-2`, {
-      archiveName: `${zoneNameWithoutPeriods}-mail-archive-2`,
+      archiveName: `${withoutPeriods(zone.zoneName)}-mail-archive-2`,
       kmsKeyArn: archiveKey.keyArn,
       retention: {
         retentionPeriod: 'SIX_MONTHS',
@@ -304,7 +286,7 @@ export class PersonalWebsiteStack extends Stack {
     zone: route53.HostedZone,
     certificate: acm.ICertificate,
     websiteDomain: string,
-    accessLogBucket: s3.Bucket,
+    accessLogBucket: s3.IBucket,
     cloudFrontAdditionalMetrics = true,
   ) {
     const siteBucket = new s3.Bucket(this, `${websiteDomain}-origin-bucket`, {
@@ -384,7 +366,7 @@ export class PersonalWebsiteStack extends Stack {
     certificate: acm.ICertificate,
     domainName: string,
     targetDomainName: string,
-    accessLogBucket: s3.Bucket,
+    accessLogBucket: s3.IBucket,
     redirectingSubdomains: string[] = [],
   ) {
     const alternateNames = redirectingSubdomains?.map(subdomain => domainJoin([subdomain, domainName]))
