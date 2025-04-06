@@ -1,11 +1,10 @@
-import { Duration, RemovalPolicy, Stack, StackProps } from 'aws-cdk-lib';
+import { Duration, Stack, StackProps } from 'aws-cdk-lib';
 import { Construct } from 'constructs';
 
 import * as acm from 'aws-cdk-lib/aws-certificatemanager';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
 import * as cloudwatch from 'aws-cdk-lib/aws-cloudwatch';
-import * as cw_actions from 'aws-cdk-lib/aws-cloudwatch-actions';
 import * as iam from 'aws-cdk-lib/aws-iam';
 import * as kms from 'aws-cdk-lib/aws-kms';
 import * as route53 from 'aws-cdk-lib/aws-route53';
@@ -117,7 +116,7 @@ export class PersonalWebsiteStack extends Stack {
     })
 
     // Home subdomain email
-    this.createFromEmailInfra(homeZone, `v=DMARC1; p=none; rua=mailto:${props.postmasterEmail}`)
+    this.createFromEmailInfra(homeZone, `v=DMARC1; p=reject; rua=mailto:${props.postmasterEmail}`)
     this.dnsManagementIamUser(`${homeZone.zoneName}-dns-management`, [homeZone])
   }
 

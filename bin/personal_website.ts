@@ -14,7 +14,7 @@ const infraStack = new InfraStack(app, 'InfraStack', {
   alarmEmail,
 })
 
-new PersonalWebsiteStack(app, 'PersonalWebsiteStack', {
+const personalWebsiteStack = new PersonalWebsiteStack(app, 'PersonalWebsiteStack', {
   env: {
     region: 'us-east-1',
   },
@@ -52,6 +52,13 @@ new PersonalWebsiteStack(app, 'PersonalWebsiteStack', {
         ],
         ttl: Duration.hours(1),
       },
+      {
+        recordName: '_dmarc',
+        values: [
+          'v=DMARC1; p=reject; rua=mailto:postmaster@chriswlucas.com',
+        ],
+        ttl: Duration.hours(1),
+      }
     ],
   },
 });
