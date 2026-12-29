@@ -464,7 +464,7 @@ export class PersonalWebsiteStack extends Stack {
   createSesAlarms() {
     [
       {
-        alarmName: 'Account — SES Sends',
+        alarmName: 'Account - SES Sends',
         alarmDescription: `high number of sent emails`,
         comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_THRESHOLD,
         threshold: 100,
@@ -477,7 +477,7 @@ export class PersonalWebsiteStack extends Stack {
         })
       },
       {
-        alarmName: 'Account — SES Bounce Rate',
+        alarmName: 'Account - SES Bounce Rate',
         alarmDescription: `high rate of email bounces`,
         comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_THRESHOLD,
         threshold: 0.05,
@@ -491,7 +491,7 @@ export class PersonalWebsiteStack extends Stack {
         })
       },
       {
-        alarmName: 'Account — SES Complaint Rate',
+        alarmName: 'Account - SES Complaint Rate',
         alarmDescription: `high rate of email complaints`,
         comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_THRESHOLD,
         threshold: 0.001,
