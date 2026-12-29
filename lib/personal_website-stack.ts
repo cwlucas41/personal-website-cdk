@@ -15,7 +15,6 @@ import * as ses from 'aws-cdk-lib/aws-ses';
 import * as sns from 'aws-cdk-lib/aws-sns';
 import * as subscriptions from 'aws-cdk-lib/aws-sns-subscriptions';
 import * as sqs from 'aws-cdk-lib/aws-sqs';
-import * as cr from 'aws-cdk-lib/custom-resources';
 import { AddressRecords } from '../constructs/AddressRecords';
 import { domainJoin, withoutPeriods } from './helpers';
 
@@ -263,21 +262,12 @@ export class PersonalWebsiteStack extends Stack {
       }
     })
 
-    new cr.AwsCustomResource(this, `${zone.zoneName}-mail-archive-attachment`, {
-      onUpdate: {
-        service: 'sesv2',
-        action: 'PutConfigurationSetArchivingOptionsCommand',
-        parameters: {
-          ConfigurationSetName: defaultConfigurationSet.configurationSetName,
-          ArchiveArn: archive.attrArchiveArn,
-        },
-        physicalResourceId: cr.PhysicalResourceId.of(Date.now().toString()),
-      },
-      policy: cr.AwsCustomResourcePolicy.fromSdkCalls({
-        resources: cr.AwsCustomResourcePolicy.ANY_RESOURCE,
-      }),
-      installLatestAwsSdk: true,
-    })
+    const cfnConfigurationSet =
+      defaultConfigurationSet.node.defaultChild as ses.CfnConfigurationSet
+
+    cfnConfigurationSet.archivingOptions = {
+      archiveArn: archive.attrArchiveArn,
+    }
 
   }
 
