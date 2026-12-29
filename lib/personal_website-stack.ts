@@ -116,50 +116,43 @@ export class PersonalWebsiteStack extends Stack {
 
     // Home subdomain email
     this.createFromEmailInfra(homeZone, `v=DMARC1; p=reject; rua=mailto:${props.postmasterEmail}`)
-    this.dnsManagementIamUser(`${homeZone.zoneName}-dns-management`, [homeZone])
+    this.dnsManagementIamUser([`${homeZone.zoneName}-dns-management`, `${homeZone.zoneName}-dns-management-2`], [homeZone])
   }
 
-  dnsManagementIamUser(userName: string, zones: route53.IHostedZone[]) {
-    const iamUser = new iam.User(this, `iam-user-${userName}`, { userName });
+  dnsManagementIamUser(userNames: string[], zones: route53.IHostedZone[]) {
 
-    const accessKey = new iam.CfnAccessKey(this, `iam-user-${userName}-access-key`, {
-      userName: iamUser.userName,
-    });
+    // must create access keys manually
+    userNames.forEach(userName => {
+      const iamUser = new iam.User(this, `iam-user-${userName}`, { userName })
 
-    const secret = new secretsmanager.CfnSecret(this, `iam-user-${userName}-access-key-secret`, {
-      name: `iam-user-${userName}-access-key`,
-      secretString: JSON.stringify({
-        "AccessKeyId": accessKey.ref,
-        "SecretAccessKey": accessKey.attrSecretAccessKey
+      // policy constructed for libdns
+      // see https://github.com/caddy-dns/route53
+      const policy = new iam.Policy(this, `${userName}-dns-management-policy`, {
+        statements: [
+          new iam.PolicyStatement({
+            actions: [
+              "route53:ListResourceRecordSets",
+              "route53:ChangeResourceRecordSets",
+              "route53:GetChange",
+            ],
+            resources: [
+              ...zones.map(zone => zone.hostedZoneArn),
+              "arn:aws:route53:::change/*",
+            ]
+          }),
+          new iam.PolicyStatement({
+            actions: [
+              "route53:ListHostedZonesByName",
+              "route53:ListHostedZones",
+            ],
+            resources: ["*"]
+          }),
+        ]
       })
-    })
 
-    // policy constructed for libdns
-    // see https://github.com/caddy-dns/route53
-    const policy = new iam.Policy(this, `${userName}-dns-management-policy`, {
-      statements: [
-        new iam.PolicyStatement({
-          actions: [
-            "route53:ListResourceRecordSets",
-            "route53:ChangeResourceRecordSets",
-            "route53:GetChange",
-          ],
-          resources: [
-            ...zones.map(zone => zone.hostedZoneArn),
-            "arn:aws:route53:::change/*",
-          ]
-        }),
-        new iam.PolicyStatement({
-          actions: [
-            "route53:ListHostedZonesByName",
-            "route53:ListHostedZones",
-          ],
-          resources: ["*"]
-        }),
-      ]
-    })
+      iamUser.attachInlinePolicy(policy)
 
-    iamUser.attachInlinePolicy(policy)
+    })
   }
 
   /**
