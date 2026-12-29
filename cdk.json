@@ -109,6 +109,6 @@
     "@aws-cdk/aws-stepfunctions-tasks:callAwsServiceCrossRegionDedicatedFunction": true,
     "@aws-cdk/aws-events-targets:awsApiDedicatedFunction": true,
     "@aws-cdk/core:target-partitions": "aws,aws-cn",
-    "@aws-cdk/aws-lambda:useCdkManagedLogGroup": false
+    "@aws-cdk/aws-lambda:useCdkManagedLogGroup": true
   }
 }
