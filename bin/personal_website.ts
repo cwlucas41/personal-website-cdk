@@ -14,7 +14,7 @@ const infraStack = new InfraStack(app, 'InfraStack', {
   alarmEmail,
 })
 
-const personalWebsiteStack = new PersonalWebsiteStack(app, 'PersonalWebsiteStack', {
+new PersonalWebsiteStack(app, 'PersonalWebsiteStack', {
   env: {
     region: 'us-east-1',
   },
